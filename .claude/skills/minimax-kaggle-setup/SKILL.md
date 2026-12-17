@@ -26,6 +26,8 @@ Result of this setup: a private Kaggle notebook `<owner>/<slug>` that, per run, 
 5. **Fetch videos** when ALL_DONE: `python3 scripts/fetch_outputs.py --owner <user> --slug minimax-h3 --out videos` (about 2 min; the mp4s sit on the last listing page). Verify with ffprobe; make a contact sheet: `ffmpeg -i v.mp4 -vf "fps=2,scale=427:-1,tile=4x3" -frames:v 1 sheet.jpg`, look at it, and report honestly.
 6. **Live dashboard (optional)**: `assets/dashboard.html` is a standalone page that polls ntfy every 15 s from the viewer's browser (no agent involved). Host it as static page (e.g. GitHub Pages: user creates the repo, you push `index.html`, user enables Settings > Pages > main /root; the repo must be public on free plans). Open it as `https://<user>.github.io/<repo>/#<topic>`. Claude artifact pages CANNOT call ntfy (blocked), so do not use an artifact for live data.
 
+**Weekly usage card:** after EVERY job run `python3 scripts/log_usage.py usage.json` (merges ntfy history into usage.json; ntfy keeps only ~12 h) and commit/push usage.json to the dashboard repo; the dashboard's card shows GPU hours vs the 30 h/week quota, runs, videos, minutes per video. Kaggle has no quota API, so it is an estimate from our own runs.
+
 ## Optional: private weights dataset (not recommended, see rule 5)
 `scripts/download_weights.py` then `scripts/upload_weights_dataset.py <owner> <slug>` (chunked resumable blob upload, ~20 min for 37 GB, needs 40 GB disk; rerun resumes; stop on 429), then `push_notebook.py ... --dataset <owner>/<slug>`. The notebook matches dataset files by basename and copies them.
 

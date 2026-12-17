@@ -104,6 +104,19 @@ h1{margin:0;font-size:22px;font-weight:600;text-wrap:balance}
     <div class="card chart"><h2>الرام (جيجا)</h2><div id="c-ram"></div><div class="legend"><span><b style="background:var(--accent)"></b>مستخدم</span></div></div>
   </section>
 
+  <section class="card" id="usage"><h2>الاستهلاك الأسبوعي (آخر 7 أيام)</h2>
+    <div class="stats">
+      <div class="stat"><div class="v num" id="u-hours">–</div><div class="l">ساعات GPU (من 30)</div></div>
+      <div class="stat"><div class="v num" id="u-runs">–</div><div class="l">تشغيلات</div></div>
+      <div class="stat"><div class="v num" id="u-shots">–</div><div class="l">فيديوهات مولَّدة</div></div>
+      <div class="stat"><div class="v num" id="u-avg">–</div><div class="l">دقائق GPU لكل فيديو</div></div>
+    </div>
+    <div class="bar" id="u-bar" style="margin:10px 0 6px"><div id="u-barfill"></div></div>
+    <div id="u-days" style="display:flex;gap:6px;align-items:flex-end;height:70px;margin:8px 0"></div>
+    <div class="events" id="u-list"></div>
+    <p class="note" id="u-note"></p>
+  </section>
+
   <section class="card"><h2>الأحداث والأخطاء</h2><div class="events" id="events"><div class="note">لا أحداث بعد.</div></div></section>
   <p class="note" id="foot">جارٍ الاتصال بـ ntfy… تتحدّث هذه اللوحة تلقائيًا من نبضات النوتبوك على Kaggle (كل 20 ثانية) بدون Claude.</p>
 </main>
@@ -250,7 +263,27 @@ async function pollNtfy(){
     if(!LIVE) $("foot").textContent = "⚠️ تعذّر الاتصال بـ ntfy. تحقق من الإنترنت أو من اسم الموضوع في الرابط.";
   }
 }
+
+async function loadUsage(){
+  try{
+    const r = await fetch("usage.json?"+Date.now(), {cache:"no-store"}); if(!r.ok) throw 0;
+    const d = await r.json(), quota = d.quota_hours || 30, cut = Date.now() - 7*864e5;
+    const runs = (d.runs||[]).filter(x => Date.parse(x.start) >= cut);
+    const mins = runs.reduce((a,x)=>a+x.minutes,0), shots = runs.reduce((a,x)=>a+x.shots,0), h = mins/60;
+    $("u-hours").textContent = h.toFixed(1); $("u-runs").textContent = runs.length; $("u-shots").textContent = shots;
+    $("u-avg").textContent = shots ? (mins/shots).toFixed(1) : "–";
+    const f = $("u-barfill"); f.style.width = Math.min(100, h/quota*100)+"%"; f.style.background = h/quota>.85 ? "var(--bad)" : h/quota>.6 ? "var(--warn)" : "var(--accent)";
+    const days = []; for(let i=6;i>=0;i--){ const t0 = new Date(); t0.setUTCHours(0,0,0,0); t0.setUTCDate(t0.getUTCDate()-i); days.push({d:t0, m:0}); }
+    for(const x of runs){ const t = Date.parse(x.start); for(const dd of days) if(t>=dd.d && t<dd.d.getTime()+864e5) dd.m += x.minutes; }
+    const mx = Math.max(60, ...days.map(x=>x.m));
+    $("u-days").innerHTML = days.map(x=>`<div style="flex:1;text-align:center;font-size:10px;color:var(--muted)"><div title="${(x.m/60).toFixed(1)} h" style="background:var(--accent);height:${Math.round(x.m/mx*50)}px;min-height:${x.m?2:0}px;border-radius:3px 3px 0 0"></div>${x.d.getUTCDate()}/${x.d.getUTCMonth()+1}</div>`).join("");
+    const ST = {done:"✅ تم", running:"⏳ شغال", stopped:"⏹ أوقف", capped:"⏹ حد زمني", unknown:"❔ غير معروف"};
+    $("u-list").innerHTML = runs.slice(-8).reverse().map(x=>`<div class="ev" style="display:block"><span class="num">${new Date(x.start).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span> · ${x.minutes} د · ${x.shots} فيديو · ${ST[x.status]||x.status}</div>`).join("") || '<div class="note">لا تشغيلات في آخر 7 أيام.</div>';
+    $("u-note").textContent = "تقديري: زمن جلسات التشغيل المسجَّلة عندنا (usage.json) وليس الحصة الرسمية من Kaggle، لأن Kaggle لا تتيح API للحصة المتبقية. " + (d.note||"");
+  }catch(e){ $("u-note").textContent = "تعذّر تحميل usage.json."; }
+}
 (() => {
+  loadUsage(); setInterval(loadUsage, 60000);
   if(!NTFY_TOPIC){ $("pilltxt").textContent = "أضف اسم الموضوع في الرابط بعد #"; return; }
   pollNtfy(); setInterval(pollNtfy, 15000); setInterval(render, 5000);
   $("refresh").onclick = async () => {

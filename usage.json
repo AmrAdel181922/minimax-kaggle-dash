@@ -1,0 +1,56 @@
+{
+ "quota_hours": 30,
+ "runs": [
+  {
+   "start": "2026-12-17T08:37:17Z",
+   "minutes": 27.3,
+   "shots": 0,
+   "status": "unknown",
+   "gpu": "2xT4"
+  },
+  {
+   "start": "2026-12-17T09:04:37Z",
+   "minutes": 11.7,
+   "shots": 2,
+   "status": "done",
+   "gpu": "2xT4"
+  },
+  {
+   "start": "2026-12-17T09:26:21Z",
+   "minutes": 156.6,
+   "shots": 1,
+   "status": "done",
+   "gpu": "2xT4"
+  },
+  {
+   "start": "2026-12-17T12:02:58Z",
+   "minutes": 10.8,
+   "shots": 2,
+   "status": "done",
+   "gpu": "2xT4"
+  },
+  {
+   "start": "2026-12-17T12:15:30Z",
+   "minutes": 10.9,
+   "shots": 2,
+   "status": "done",
+   "gpu": "2xT4"
+  },
+  {
+   "start": "2026-12-17T12:32:47Z",
+   "minutes": 11.8,
+   "shots": 3,
+   "status": "done",
+   "gpu": "2xT4"
+  },
+  {
+   "start": "2026-12-17T12:59:22Z",
+   "minutes": 2.3,
+   "shots": 0,
+   "status": "running",
+   "gpu": "2xT4"
+  }
+ ],
+ "updated": "2026-12-17T13:01:53Z",
+ "note": "Partial: only runs still in ntfy's 12 h memory when first logged (Dec 17 2026 onward). Estimates of session wall time, not official Kaggle quota."
+}
