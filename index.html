@@ -181,7 +181,7 @@ function render(){
   const pill = $("pill");
   if(S.kaggle === "running"){ pill.className = "pill run"; $("pilltxt").textContent = failed ? "يعمل (ظهر خطأ)" : "يعمل الآن"; }
   else if(S.kaggle === "complete"){ pill.className = "pill " + (failed ? "bad" : "ok"); $("pilltxt").textContent = failed ? "انتهى بأخطاء" : "اكتمل"; }
-  else { pill.className = "pill bad"; $("pilltxt").textContent = "توقف: " + S.kaggle; }
+  else { pill.className = "pill bad"; $("pilltxt").textContent = S.kaggle==="stopped" ? "أوقفه المستخدم" : S.kaggle==="capped" ? "توقف: الحد الزمني" : "توقف: " + S.kaggle; }
 
   const idx = stepIndex(last), phase = last ? last[2] : "setup";
   $("s-phase").textContent = PHASE_AR[phase] || phase;
@@ -245,6 +245,14 @@ function buildState(rows){
       if(k==="ALL_DONE") kg="complete";
       if(["LOAD_FAILED","ENGINE_DIED","ENGINE_EXIT","IMAGE_FAILED"].includes(k)) kg="error";
     }
+  }
+  // The notebook exits right after ALL_DONE and never sends a final "done" heartbeat: build the final state from the closing event itself.
+  const lastEv = rows.filter(([ts,d])=>d.event && ["ALL_DONE","STOPPED_BY_USER","MAX_RUNTIME_STOP"].includes(d.event)).pop();
+  if(lastEv){
+    const [ets,ed] = lastEv, doneN = ev.filter(e=>e[2].startsWith("shot_done")).length;
+    if(ed.event==="ALL_DONE"){
+      hb.push([ets, Math.round((ets-rows[0][0])/1000), "done", 100, null, 0, null, 0, null, null, false, null, 0, "اكتمل: "+doneN+" لقطة"]); lastLog = "";
+    } else { kg = ed.event==="STOPPED_BY_USER" ? "stopped" : "capped"; }
   }
   if(hb.length>140){ const step=hb.length/140; hb = Array.from({length:140},(_,i)=>hb[Math.floor(i*step)]).concat([hb[hb.length-1]]); }
   return {updated: rows.length ? rows[rows.length-1][0] : Date.now(), kaggle: kg, t0, hb, events: ev.slice(-30), lastLog};
