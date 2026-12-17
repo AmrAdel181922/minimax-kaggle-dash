@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>متابعة تشغيل MiniMax</title>
+<meta name="claude:search" content="لوحة متابعة مباشرة لتشغيل نموذج توليد الفيديو MiniMax على Kaggle. تعرض مراحل التشغيل (تنزيل، تحميل النموذج، توليد اللقطات)، ونسبة التقدم، واستخدام كارتي الـ GPU والذاكرة والرام على رسوم بيانية، وسجل الأحداث والأخطاء. تشبه لوحات مراقبة الخوادم.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout idea: instrument panel. status strip on top, phase stepper, progress, three time-series, then event log */
+:root{
+  --bg:#f3f5f4; --panel:#ffffff; --ink:#14201d; --muted:#5d6b67; --line:#dbe2df;
+  --accent:#0b7a6b; --good:#1a8f4d; --warn:#b7791f; --bad:#c2352b; --g0:#0b7a6b; --g1:#c2682b;
+  --font-display:"IBM Plex Sans Arabic",system-ui,sans-serif; --font-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1514; --panel:#152120; --ink:#e4ede9; --muted:#8fa19b; --line:#243532;
+    --accent:#3cc9b0; --good:#4ccd84; --warn:#e0a94a; --bad:#f0685c; --g0:#3cc9b0; --g1:#f09a5c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1514; --panel:#152120; --ink:#e4ede9; --muted:#8fa19b; --line:#243532;
+  --accent:#3cc9b0; --good:#4ccd84; --warn:#e0a94a; --bad:#f0685c; --g0:#3cc9b0; --g1:#f09a5c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font-display);font-size:15px;line-height:1.5}
+body{padding:20px 16px 48px}
+main{max-width:1040px;margin:0 auto;display:grid;gap:14px}
+.num{font-family:var(--font-mono);direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:22px;font-weight:600;text-wrap:balance}
+.sub{color:var(--muted);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px;border:1px solid var(--line);background:var(--panel)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.pill.run .dot{background:var(--warn);animation:pulse 1.4s ease-in-out infinite}
+.pill.ok .dot{background:var(--good)} .pill.bad .dot{background:var(--bad)}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pill.run .dot{animation:none}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h2{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat .v{font-size:22px;font-weight:500}
+.stat .l{font-size:12px;color:var(--muted)}
+.steps{display:flex;flex-wrap:wrap;gap:8px}
+.step{flex:1 1 120px;min-width:110px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);font-size:13px;display:flex;gap:8px;align-items:center}
+.step i{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:11px;font-style:normal}
+.step.done{border-color:var(--good)} .step.done i{background:var(--good);border-color:var(--good);color:#fff}
+.step.active{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--panel))} .step.active i{border-color:var(--warn)}
+.step.fail{border-color:var(--bad)} .step.fail i{background:var(--bad);border-color:var(--bad);color:#fff}
+.step.pending{color:var(--muted)}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:6px 0}
+.bar>div{height:100%;background:var(--accent);width:0;transition:width .6s}
+.bar.indet>div{width:35%;animation:slide 1.6s ease-in-out infinite;background:var(--warn)}
+@keyframes slide{0%{margin-inline-start:-35%}100%{margin-inline-start:100%}}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;font-size:13px;color:var(--muted)}
+.loglast{font-family:var(--font-mono);direction:ltr;text-align:left;font-size:12px;color:var(--muted);white-space:pre-wrap;word-break:break-all;margin-top:6px}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.chart svg{width:100%;height:auto;display:block;direction:ltr}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:4px}
+.legend b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:5px;vertical-align:-1px}
+.events{display:grid;gap:6px;max-height:340px;overflow:auto}
+.ev{display:grid;grid-template-columns:70px 1fr;gap:10px;padding:6px 10px;border-radius:6px;border-inline-start:4px solid var(--line);background:color-mix(in srgb,var(--ink) 3%,var(--panel));font-size:13px}
+.ev.good{border-color:var(--good)} .ev.bad{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--panel))} .ev.warn{border-color:var(--warn)}
+.ev .t{color:var(--muted)} .ev .x{font-family:var(--font-mono);direction:ltr;text-align:left;white-space:pre-wrap;word-break:break-word;font-size:12px}
+.note{font-size:12px;color:var(--muted)}
+.stale{color:var(--bad);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>متابعة تشغيل MiniMax على Kaggle</h1>
+      <div class="sub">نوتبوك minimax-h3-bench · كارتا T4 · نسخة fused بأربع خطوات</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <button id="refresh" class="pill" style="cursor:pointer;font-family:inherit;color:inherit">🔄 تحديث</button>
+      <span id="pill" class="pill"><span class="dot"></span><span id="pilltxt">بانتظار البيانات</span></span>
+    </div>
+  </header>
+
+  <section class="card"><div class="stats">
+    <div class="stat"><div class="v num" id="s-elapsed">–</div><div class="l">الوقت المنقضي</div></div>
+    <div class="stat"><div class="v" id="s-phase">–</div><div class="l">المرحلة الحالية</div></div>
+    <div class="stat"><div class="v num" id="s-eta">–</div><div class="l">الوقت المتبقي للمرحلة</div></div>
+    <div class="stat"><div class="v num" id="s-ago">–</div><div class="l">آخر تحديث</div></div>
+  </div></section>
+
+  <section class="card"><h2>مراحل التشغيل</h2><div class="steps" id="steps"></div></section>
+
+  <section class="card">
+    <h2 id="p-title">التقدم</h2>
+    <div class="bar" id="bar"><div id="barfill"></div></div>
+    <div class="row"><span class="num" id="p-pct">–</span><span id="p-text">–</span></div>
+    <div class="loglast" id="loglast"></div>
+  </section>
+
+  <section class="charts">
+    <div class="card chart"><h2>استخدام الـ GPU (%)</h2><div id="c-util"></div><div class="legend"><span><b style="background:var(--g0)"></b>GPU 0</span><span><b style="background:var(--g1)"></b>GPU 1</span></div></div>
+    <div class="card chart"><h2>ذاكرة الـ GPU (جيجا من 15)</h2><div id="c-mem"></div><div class="legend"><span><b style="background:var(--g0)"></b>GPU 0</span><span><b style="background:var(--g1)"></b>GPU 1</span></div></div>
+    <div class="card chart"><h2>الرام (جيجا)</h2><div id="c-ram"></div><div class="legend"><span><b style="background:var(--accent)"></b>مستخدم</span></div></div>
+  </section>
+
+  <section class="card"><h2>الأحداث والأخطاء</h2><div class="events" id="events"><div class="note">لا أحداث بعد.</div></div></section>
+  <p class="note" id="foot">تتحدّث هذه اللوحة عندما يدفع Claude بيانات جديدة من نبضات النوتبوك (كل 20 ثانية) أثناء المتابعة. إن زاد "آخر تحديث" فمعناه أن المتابعة متوقفة وليس أن التشغيل متوقف.</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const STEPS = [["setup","إعداد"],["downloading","تنزيل الأوزان"],["loading","تحميل النموذج"],["gen","توليد اللقطة"],["done","انتهى"]];
+const PHASE_AR = {setup:"إعداد",downloading:"تنزيل الأوزان",downloaded:"اكتمل التنزيل",loading_model:"تحميل النموذج",model_loaded:"النموذج جاهز",generating:"توليد",done:"انتهى",FAILED:"فشل"};
+let S = null;
+
+function fmtT(s){ s = Math.max(0, Math.round(s)); const m = Math.floor(s/60), r = s%60; return m ? `${m}:${String(r).padStart(2,"0")}` : `${r}s`; }
+function hhmmss(ms){ const d = new Date(ms); return d.toLocaleTimeString("en-GB"); }
+
+function stepIndex(h){
+  if(!h) return 0;
+  const [, , phase, , , , , , , , , shot] = h;
+  if(phase === "setup") return 0;
+  if(phase === "downloading" || phase === "downloaded") return 1;
+  if(phase === "loading_model" || phase === "model_loaded") return 2;
+  if(phase === "generating") return 3;
+  if(phase === "done") return 4;
+  return 0;
+}
+
+function chart(el, rows, series, yMax){
+  const W = 360, H = 150, L = 34, R = 8, T = 8, B = 20;
+  if(!rows.length){ el.textContent = "لا بيانات بعد"; return; }
+  const t0 = rows[0][0], t1 = Math.max(rows[rows.length-1][0], t0+60000);
+  const x = t => L + (t - t0) / (t1 - t0) * (W - L - R);
+  const y = v => T + (1 - Math.min(v, yMax) / yMax) * (H - T - B);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("role","img");
+  const add = (tag, attrs, text) => { const n = document.createElementNS(ns, tag); for(const k in attrs) n.setAttribute(k, attrs[k]); if(text!=null) n.textContent = text; svg.appendChild(n); return n; };
+  for(const f of [0, .5, 1]){
+    const yy = y(yMax*f);
+    add("line", {x1:L, x2:W-R, y1:yy, y2:yy, stroke:"var(--line)", "stroke-width":1});
+    add("text", {x:L-5, y:yy+4, "text-anchor":"end", "font-size":10, fill:"var(--muted)", "font-family":"IBM Plex Mono"}, String(Math.round(yMax*f)));
+  }
+  add("text", {x:L, y:H-5, "font-size":10, fill:"var(--muted)", "font-family":"IBM Plex Mono"}, "0");
+  add("text", {x:W-R, y:H-5, "text-anchor":"end", "font-size":10, fill:"var(--muted)", "font-family":"IBM Plex Mono"}, fmtT((t1-t0)/1000));
+  for(const s of series){
+    const pts = rows.filter(r => r[s.i] != null).map(r => [x(r[0]), y(s.f ? s.f(r[s.i]) : r[s.i])]);
+    if(!pts.length) continue;
+    if(s.area){ add("polygon", {points: `${pts[0][0]},${y(0)} ` + pts.map(p=>p.join(",")).join(" ") + ` ${pts[pts.length-1][0]},${y(0)}`, fill:s.color, opacity:.12}); }
+    add("polyline", {points: pts.map(p=>p.join(",")).join(" "), fill:"none", stroke:s.color, "stroke-width":2, "stroke-linejoin":"round"});
+    const last = pts[pts.length-1]; add("circle", {cx:last[0], cy:last[1], r:3.5, fill:s.color});
+  }
+  el.replaceChildren(svg);
+}
+
+function render(){
+  if(!S) return;
+  const hb = S.hb || [], last = hb[hb.length-1], now = Date.now();
+  const ago = (now - S.updated) / 1000;
+  $("s-ago").textContent = fmtT(ago);
+  $("s-ago").className = "v num" + (ago > 180 ? " stale" : "");
+  const t0ms = S.t0 * 1000;
+  $("s-elapsed").textContent = fmtT(((S.kaggle === "running" ? S.updated : (last ? last[0] : S.updated)) - t0ms) / 1000);
+
+  const failed = (S.events||[]).some(e => e[1] === "bad");
+  const pill = $("pill");
+  if(S.kaggle === "running"){ pill.className = "pill run"; $("pilltxt").textContent = failed ? "يعمل (ظهر خطأ)" : "يعمل الآن"; }
+  else if(S.kaggle === "complete"){ pill.className = "pill " + (failed ? "bad" : "ok"); $("pilltxt").textContent = failed ? "انتهى بأخطاء" : "اكتمل"; }
+  else { pill.className = "pill bad"; $("pilltxt").textContent = "توقف: " + S.kaggle; }
+
+  const idx = stepIndex(last), phase = last ? last[2] : "setup";
+  $("s-phase").textContent = PHASE_AR[phase] || phase;
+  const steps = $("steps"); steps.replaceChildren();
+  STEPS.forEach(([k, label], i) => {
+    const d = document.createElement("div");
+    let cls = i < idx ? "done" : i === idx ? "active" : "pending";
+    if(i === idx && (phase === "FAILED" || (S.kaggle !== "running" && S.kaggle !== "complete"))) cls = "fail";
+    if(i === idx && phase === "done") cls = "done";
+    d.className = "step " + cls;
+    const ic = document.createElement("i"); ic.textContent = cls === "done" ? "✓" : cls === "fail" ? "!" : String(i+1);
+    const sp = document.createElement("span"); sp.textContent = label;
+    d.append(ic, sp); steps.appendChild(d);
+  });
+
+  const pct = last ? last[3] : null, gb = last ? last[4] : null, eta = last ? last[12] : null;
+  const titles = {downloading:"تنزيل الأوزان (حوالي 39 جيجا)", loading_model:"تحميل النموذج على الكارتين", generating:"توليد اللقطة"};
+  $("p-title").textContent = titles[phase] || "التقدم";
+  const bar = $("bar");
+  if(pct == null){ bar.classList.add("indet"); $("barfill").style.width = ""; $("p-pct").textContent = "جارٍ العمل"; }
+  else { bar.classList.remove("indet"); $("barfill").style.width = Math.min(100, pct) + "%"; $("p-pct").textContent = pct.toFixed(1) + "%"; }
+  $("p-text").textContent = phase === "downloading" && gb != null ? `${gb} جيجا من 39` : (last && last[13] ? last[13] : "");
+  $("s-eta").textContent = eta ? fmtT(eta) : "–";
+  $("loglast").textContent = S.lastLog || "";
+
+  chart($("c-util"), hb, [{i:5,color:"var(--g0)"},{i:7,color:"var(--g1)"}], 100);
+  chart($("c-mem"), hb, [{i:6,color:"var(--g0)",f:v=>v/1024,area:true},{i:8,color:"var(--g1)",f:v=>v/1024,area:true}], 15);
+  chart($("c-ram"), hb, [{i:9,color:"var(--accent)",area:true}], 30);
+
+  const ev = $("events"); const list = (S.events || []).slice().reverse();
+  if(list.length){
+    ev.replaceChildren();
+    for(const [ts, kind, text] of list){
+      const d = document.createElement("div"); d.className = "ev " + kind;
+      const t = document.createElement("span"); t.className = "t num"; t.textContent = hhmmss(ts);
+      const x = document.createElement("span"); x.className = "x"; x.textContent = text;
+      d.append(t, x); ev.appendChild(d);
+    }
+  }
+}
+
+
+// ---- Live feed straight from ntfy (no Claude involved) ----
+let NTFY_TOPIC = (location.hash||"").slice(1) || localStorage.getItem("ntfyTopic") || "";
+if(NTFY_TOPIC) localStorage.setItem("ntfyTopic", NTFY_TOPIC);
+let LIVE = false;
+function buildState(rows){
+  const st = rows.map((r,i)=>[i,r]).filter(([i,[ts,d]])=>d.event==="START"&&d.job==="minimax");
+  if(st.length) rows = rows.slice(st[st.length-1][0]); else rows = [];
+  const t0 = rows.length ? rows[0][0]/1000 : Date.now()/1000;
+  let hb = [], ev = [], kg = "running", lastLog = "";
+  for(const [ts,d] of rows){
+    if(d.phase && !d.event){
+      const g = (d.gpu||[]).concat([[null,null,null,null],[null,null,null,null]]);
+      hb.push([ts,d.t,d.phase,d.pct,d.gb,g[0][0],g[0][1],g[1][0],g[1][1],d.ram_gb,!!d.engine,d.shot,d.eta_s,String(d.text||"").slice(0,90)]);
+      if(d.log) lastLog = d.log;
+    } else if(d.event){
+      const k = d.event;
+      const kind = /FAIL|DIED|EXIT|error/.test(k) ? "bad" : ["shot_done","ALL_DONE","model_loaded","weights_ready"].includes(k) ? "good" : "";
+      ev.push([ts,kind,(k+" "+String(d.status||d.tail||d.err||d.shot||"").slice(0,700)).trim()]);
+      if(k==="ALL_DONE") kg="complete";
+      if(["LOAD_FAILED","ENGINE_DIED","ENGINE_EXIT","IMAGE_FAILED"].includes(k)) kg="error";
+    }
+  }
+  if(hb.length>140){ const step=hb.length/140; hb = Array.from({length:140},(_,i)=>hb[Math.floor(i*step)]).concat([hb[hb.length-1]]); }
+  return {updated: Date.now(), kaggle: kg, t0, hb, events: ev.slice(-30), lastLog};
+}
+async function pollNtfy(){
+  try{
+    const r = await fetch("https://ntfy.sh/"+NTFY_TOPIC+"/json?poll=1&since=3h", {cache:"no-store"});
+    if(!r.ok) throw new Error(r.status);
+    const rows = [];
+    for(const l of (await r.text()).split("\n")){
+      try{ const o = JSON.parse(l); if(o.event==="message") rows.push([o.time*1000, JSON.parse(o.message)]); }catch(e){}
+    }
+    S = buildState(rows); LIVE = true; render();
+    $("foot").textContent = "🟢 مباشر من ntfy: تتحدّث الصفحة تلقائيًا كل 20 ثانية بدون Claude.";
+  }catch(e){
+    if(!LIVE) $("foot").textContent = "⚠️ تعذّر الاتصال بـ ntfy. تحقق من الإنترنت أو من اسم الموضوع في الرابط.";
+  }
+}
+(() => {
+  if(!NTFY_TOPIC){ $("pilltxt").textContent = "أضف اسم الموضوع في الرابط بعد #"; return; }
+  pollNtfy(); setInterval(pollNtfy, 15000); setInterval(render, 5000);
+  $("refresh").onclick = async () => {
+    const b = $("refresh"); b.textContent = "⏳ جارٍ التحديث…";
+    await pollNtfy(); b.textContent = "✅ تم"; setTimeout(()=>{ b.textContent = "🔄 تحديث"; }, 1500);
+  };
+})();
+</script>
+</body>
+</html>
