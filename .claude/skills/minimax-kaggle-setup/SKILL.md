@@ -7,6 +7,9 @@ description: Set up MiniMax H3 Turbo (INT8, text/image/reference-to-video with a
 
 Result of this setup: a private Kaggle notebook `<owner>/<slug>` that, per run, downloads ~37 GB of weights (3.3 min), loads the model (3.7 min), then generates every shot in `shots.json` and writes mp4s (with 32 kHz stereo audio) to `/kaggle/working/outputs`. Progress goes to a private ntfy topic. Measured on 2xT4: 360p/3 s = 53 s, 480p/5 s = 164 s, 720p/5 s = 530 s.
 
+## What the push script supports (v2, Dec 2026)
+`push_notebook.py` shots.json keys beyond the basics: `variants` (N takes with different seeds), `language` (per shot, e.g. Arabic), `aspect` ("Auto (match image)" for portrait images), `start_file` / `end_file` / `ref_files` / `voice_file` (LOCAL files are embedded in the notebook; images are resized to 1024 and de-duplicated, voices compressed to mp3, because Kaggle limits notebook source to 1 MB), `max_minutes` (runtime cap). The template has a kill switch (`scripts/stop_run.sh`) and ntfy heartbeats; `scripts/log_usage.py` feeds the dashboard's weekly-usage card. Known limits: kill switch and fresh-account flow not yet tested end to end on Kaggle.
+
 ## Rules learned the hard way (follow them)
 1. **Kaggle 429 (TooManyRequests)**: Kaggle sends no Retry-After. If ANY Kaggle call returns 429: **stop, tell the user, come back after 2 hours.** Never retry quickly, never poll Kaggle for progress.
 2. **Monitor with ntfy only.** The notebook posts a heartbeat every 20 s; read it with `scripts/monitor.sh`. Zero Kaggle requests.
