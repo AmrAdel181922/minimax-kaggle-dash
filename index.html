@@ -160,7 +160,7 @@ function render(){
   const hb = S.hb || [], last = hb[hb.length-1], now = Date.now();
   const ago = (now - S.updated) / 1000;
   $("s-ago").textContent = fmtT(ago);
-  $("s-ago").className = "v num" + (ago > 180 ? " stale" : "");
+  $("s-ago").className = "v num" + (ago > 180 && S.kaggle === "running" ? " stale" : "");
   const t0ms = S.t0 * 1000;
   $("s-elapsed").textContent = fmtT(((S.kaggle === "running" ? S.updated : (last ? last[0] : S.updated)) - t0ms) / 1000);
 
@@ -234,7 +234,7 @@ function buildState(rows){
     }
   }
   if(hb.length>140){ const step=hb.length/140; hb = Array.from({length:140},(_,i)=>hb[Math.floor(i*step)]).concat([hb[hb.length-1]]); }
-  return {updated: Date.now(), kaggle: kg, t0, hb, events: ev.slice(-30), lastLog};
+  return {updated: rows.length ? rows[rows.length-1][0] : Date.now(), kaggle: kg, t0, hb, events: ev.slice(-30), lastLog};
 }
 async function pollNtfy(){
   try{
@@ -245,7 +245,7 @@ async function pollNtfy(){
       try{ const o = JSON.parse(l); if(o.event==="message") rows.push([o.time*1000, JSON.parse(o.message)]); }catch(e){}
     }
     S = buildState(rows); LIVE = true; render();
-    $("foot").textContent = "🟢 مباشر من ntfy: تتحدّث الصفحة تلقائيًا كل 20 ثانية بدون Claude.";
+    $("foot").textContent = "🟢 مباشر من ntfy: تتحدّث الصفحة تلقائيًا كل 15 ثانية، مباشرة من ntfy.";
   }catch(e){
     if(!LIVE) $("foot").textContent = "⚠️ تعذّر الاتصال بـ ntfy. تحقق من الإنترنت أو من اسم الموضوع في الرابط.";
   }
