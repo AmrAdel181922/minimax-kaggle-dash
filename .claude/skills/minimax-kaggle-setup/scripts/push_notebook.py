@@ -13,7 +13,21 @@ here = os.path.dirname(os.path.abspath(__file__))
 nb = open(os.path.join(here, "..", "assets", "minimax_notebook_template.ipynb")).read()
 topic = a.topic or (open(".minimax_topic").read().strip() if os.path.exists(".minimax_topic") else "mmx-" + secrets.token_hex(8))
 open(".minimax_topic", "w").write(topic)
-shots = json.dumps(json.load(open(a.shots)), ensure_ascii=False)
+cfg = json.load(open(a.shots))
+# local image files -> embedded (shot keys start_file / end_file / ref_files, paths relative to the shots file)
+import base64, io
+from PIL import Image
+cfg.setdefault("images", {}); base = os.path.dirname(os.path.abspath(a.shots))
+def _embed(path, tag):
+    im = Image.open(os.path.join(base, path)).convert("RGB"); im.thumbnail((1280, 1280))
+    buf = io.BytesIO(); im.save(buf, "JPEG", quality=90)
+    name = tag + ".jpg"; cfg["images"][name] = base64.b64encode(buf.getvalue()).decode()
+    return "/kaggle/working/imgs/" + name
+for i, sh in enumerate(cfg["shots"]):
+    if sh.get("start_file"): sh["start"] = _embed(sh.pop("start_file"), f"s{i}_start")
+    if sh.get("end_file"): sh["end"] = _embed(sh.pop("end_file"), f"s{i}_end")
+    if sh.get("ref_files"): sh["refs"] = [_embed(f, f"s{i}_ref{j}") for j, f in enumerate(sh.pop("ref_files"))]
+shots = json.dumps(cfg, ensure_ascii=False)
 assert "'''" not in shots
 # the notebook JSON stores source as JSON strings -> escape the injected JSON the same way
 nbj = json.loads(nb)
