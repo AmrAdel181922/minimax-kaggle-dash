@@ -23,6 +23,14 @@ def _embed(path, tag):
     buf = io.BytesIO(); im.save(buf, "JPEG", quality=90)
     name = tag + ".jpg"; cfg["images"][name] = base64.b64encode(buf.getvalue()).decode()
     return "/kaggle/working/imgs/" + name
+exp = []
+for sh in cfg["shots"]:   # "variants": N -> N takes with different seeds (use for spoken dialogue, see minimax-fast-video)
+    n = int(sh.pop("variants", 1))
+    for k in range(n):
+        c = dict(sh); 
+        if n > 1: c["name"] = f"{sh['name']}_take{k+1}"; c["seed"] = int(sh.get("seed", 2026)) + k * 37
+        exp.append(c)
+cfg["shots"] = exp
 for i, sh in enumerate(cfg["shots"]):
     if sh.get("start_file"): sh["start"] = _embed(sh.pop("start_file"), f"s{i}_start")
     if sh.get("end_file"): sh["end"] = _embed(sh.pop("end_file"), f"s{i}_end")

@@ -19,9 +19,14 @@ Durations (frames): `3 s`=73, `4.5 s`=107, `5 s`=124, `6.5 s`=158, `8 s`=192, `1
 Compare: Wan2.1-1.3B took ~73 min for 8 s on the same GPUs; MiniMax makes 8 s of 480p in ~4 min.
 
 ## shots.json (per shot keys)
-`name, seed, resolution, duration, prompt, sound, music, dialogue, start, end, refs, ref_names, steps, sampler, shift`. Top-level keys act as defaults. See `assets/shots.example.json`. Push with `minimax-kaggle-setup/scripts/push_notebook.py`.
+`name, seed, resolution, duration, aspect ("Auto (match image)" for a portrait/odd start image), prompt, sound, music, dialogue, language, variants, start_file/end_file/ref_files (local images, embedded by push_notebook.py), start, end, refs, ref_names, steps, sampler, shift`. Top-level keys act as defaults. See `assets/shots.example.json`. Push with `minimax-kaggle-setup/scripts/push_notebook.py`.
 - `sound`: foley/ambience text (this produced footsteps, engines, wind). `music`: leave "" unless wanted.
-- `dialogue`: the model can speak lines with lip-sync; the headless runner hard-codes language "English" (edit the `"English"` argument in the notebook for Arabic etc.; supported list: English, Chinese, Spanish, French, German, Japanese, Korean, Hindi, Urdu, Arabic, Portuguese, Russian, Italian, Turkish, Indonesian). Arabic/Egyptian quality is NOT verified: test on a 360p/3 s shot first. For precise narration, voice-over generated separately and merged with ffmpeg is the safer route.
+- `dialogue` + `language` (per shot, e.g. "Arabic"; default English): the model speaks the line with lip-sync. **Arabic is WORKABLE but imperfect** (tested Egyptian: sounded good, but "نخترق" came out as "نخترك" - the qaf was dropped). Mandatory routine for every spoken shot:
+  1. Write the line with **tashkeel** on the tricky words (e.g. `إِحْنَا لازِم نَخْتَرِق دِفَاعَات`), keep it short (<= ~8 words per 5 s), one terminal mark, nothing after it. Put delivery/accent ("clear Egyptian Arabic, pronounce the letter qaf distinctly") in the visual prompt, NOT inside the language tag. Silent characters get no line.
+  2. Generate **3 takes in one run** (shot key `"variants": 3` -> push_notebook.py expands it into 3 seeds; one run costs 1 model load, ~90 s per extra 360p take).
+  3. Run `python3 scripts/check_dialogue.py "<plain target text>" take1.mp4 take2.mp4 take3.mp4` (faster-whisper, CPU). CAUTION: Whisper's language prior can "autocorrect" a dropped qaf, so the score is only a rough filter (it scored 0.97 on the take the user heard as wrong). **The user's ear is the final judge**: deliver the takes ranked and ask which pronounces correctly.
+  4. If no take is right: do the voice-over separately (Arabic TTS + ffmpeg merge, mute the model's speech with `-an` and mux the new audio) - the guaranteed route.
+  Web research (Comfy/Luma/other guides) found NO official Arabic-specific guidance; generic rules above come from the `<d>` tag guides (identity/action/delivery outside the tag, only language marker + words inside).
 - Voice cloning needs >= 1 reference image and a voice file >= 2 s (each voice binds to a reference subject); the headless runner does not pass a voice file (passes None), so it needs a small notebook edit.
 
 ## Prompt recipe (worked: woman climbing a DC-3's boarding stairs)
