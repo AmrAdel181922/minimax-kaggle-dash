@@ -1,0 +1,17 @@
+{
+ "resolution": "480p (recommended)",
+ "duration": "5 s",
+ "steps": 0,
+ "refs": [],
+ "shots": [
+  {
+   "name": "01_scene_480p_5s",
+   "seed": 2026,
+   "resolution": "480p (recommended)",
+   "duration": "5 s",
+   "prompt": "Cinematic 1950s film scene. <WHO: age, clothing, hair, accessories>. <WHAT HAPPENS: one continuous action>. <WHERE + props with exact names, e.g. a Douglas DC-3 with two wing-mounted radial engines and three-blade propellers>. Camera: <slow tracking / static / handheld>. Soft golden light, realistic natural movement, 35mm film look.",
+   "sound": "Footsteps on metal stairs, idling propeller engines, soft wind.",
+   "music": ""
+  }
+ ]
+}
