@@ -45,12 +45,12 @@
   },
   {
    "start": "2026-12-17T12:59:22Z",
-   "minutes": 2.3,
-   "shots": 0,
-   "status": "running",
+   "minutes": 13.1,
+   "shots": 3,
+   "status": "done",
    "gpu": "2xT4"
   }
  ],
- "updated": "2026-12-17T13:01:53Z",
+ "updated": "2026-12-17T13:16:14Z",
  "note": "Partial: only runs still in ntfy's 12 h memory when first logged (Dec 17 2026 onward). Estimates of session wall time, not official Kaggle quota."
 }
