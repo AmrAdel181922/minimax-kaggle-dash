@@ -15,13 +15,14 @@ topic = a.topic or (open(".minimax_topic").read().strip() if os.path.exists(".mi
 open(".minimax_topic", "w").write(topic)
 cfg = json.load(open(a.shots))
 # local image files -> embedded (shot keys start_file / end_file / ref_files, paths relative to the shots file)
-import base64, io
+import base64, io, hashlib
 from PIL import Image
 cfg.setdefault("images", {}); base = os.path.dirname(os.path.abspath(a.shots))
 def _embed(path, tag):
-    im = Image.open(os.path.join(base, path)).convert("RGB"); im.thumbnail((1280, 1280))
-    buf = io.BytesIO(); im.save(buf, "JPEG", quality=90)
-    name = tag + ".jpg"; cfg["images"][name] = base64.b64encode(buf.getvalue()).decode()
+    im = Image.open(os.path.join(base, path)).convert("RGB"); im.thumbnail((1024, 1024))   # Kaggle: notebook source < 1 MB
+    buf = io.BytesIO(); im.save(buf, "JPEG", quality=88); b = base64.b64encode(buf.getvalue()).decode()
+    name = "img_" + hashlib.md5(b.encode()).hexdigest()[:8] + ".jpg"   # identical images are embedded once
+    cfg["images"][name] = b
     return "/kaggle/working/imgs/" + name
 exp = []
 for sh in cfg["shots"]:   # "variants": N -> N takes with different seeds (use for spoken dialogue, see minimax-fast-video)
@@ -34,6 +35,11 @@ cfg["shots"] = exp
 for i, sh in enumerate(cfg["shots"]):
     if sh.get("start_file"): sh["start"] = _embed(sh.pop("start_file"), f"s{i}_start")
     if sh.get("end_file"): sh["end"] = _embed(sh.pop("end_file"), f"s{i}_end")
+    if sh.get("voice_file"):   # voice reference wav (>= 2 s, needs >= 1 reference image): timbre/accent of the spoken line
+        vf = os.path.join(base, sh.pop("voice_file"))   # compress to mp3 (size limit); the notebook re-encodes it with ffmpeg anyway
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", vf, "-ac", "1", "-b:a", "64k", "-f", "mp3", "-"], capture_output=True, check=True).stdout
+        b = base64.b64encode(raw).decode(); nm = "voice_" + hashlib.md5(b.encode()).hexdigest()[:8] + ".mp3"
+        cfg["images"][nm] = b; sh["voice"] = "/kaggle/working/imgs/" + nm
     if sh.get("ref_files"): sh["refs"] = [_embed(f, f"s{i}_ref{j}") for j, f in enumerate(sh.pop("ref_files"))]
 shots = json.dumps(cfg, ensure_ascii=False)
 assert "'''" not in shots
